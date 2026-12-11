@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<!-- SPDX-FileCopyrightText: 2026 Julián Herrera
+     SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SRFI ###: Futures</title>
+  <style>
+    body { max-width: 52em; margin: 2em auto; padding: 0 1.2em; font-family: Georgia, serif; line-height: 1.55; color: #222; background: #fff; }
+    h1, h2, h3, h4 { line-height: 1.25; }
+    h2 { margin-top: 2em; }
+    h3 { margin-top: 1.4em; }
+    pre { background: #f4f4f4; padding: 0.9em; overflow-x: auto; line-height: 1.45; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.9em; }
+    dt { font-weight: bold; margin-top: 0.8em; }
+    dd { margin-left: 1.5em; }
+    a { color: #205486; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; vertical-align: top; padding: .5em .65em; border-bottom: 1px solid #ccc; }
+    caption { text-align: left; font-weight: bold; padding-bottom: .5em; }
+    .entry { font-weight: normal; }
+    @media print { body { max-width: none; margin: 0; } pre { white-space: pre-wrap; } }
+  </style>
+</head>
+<body>
+<h1>###: Futures</h1>
+<p>by Julián Herrera</p>
+
+<h2 id="status">Status</h2>
+<p>For editor's use only. Please do not edit this section.</p>
+
+<h2 id="abstract">Abstract</h2>
+<p>This SRFI specifies a portable interface for evaluating Scheme computations concurrently and retrieving their results later. A future represents a computation that is eligible to execute immediately or whose execution is deferred until its result is requested. Futures retain successful results, including multiple values, or exceptions that escape their computations. The interface provides syntactic and procedural constructors, blocking and timed retrieval, a nonblocking readiness predicate, and ordered collection of several futures. Both scheduling policies preserve the parameter bindings in effect at creation. The interface does not prescribe a scheduler or require parallel hardware. A sample implementation uses R<sup>7</sup>RS-small and SRFI 18.</p>
+
+<h2 id="contents">Table of Contents</h2>
+<ul>
+  <li><a href="#issues">Issues</a></li>
+  <li><a href="#rationale">Rationale</a></li>
+  <li><a href="#specification">Specification</a>
+    <ul>
+      <li><a href="#library">Library and notation</a></li>
+      <li><a href="#execution">Execution and scheduling</a></li>
+      <li><a href="#environment">Dynamic environment</a></li>
+      <li><a href="#outcomes">Outcomes and synchronization</a></li>
+      <li><a href="#interface">Interface</a></li>
+      <li><a href="#examples">Examples</a></li>
+    </ul>
+  </li>
+  <li><a href="#implementation">Implementation</a></li>
+  <li><a href="#acknowledgements">Acknowledgements</a></li>
+  <li><a href="#references">References</a></li>
+  <li><a href="#copyright">Copyright</a></li>
+</ul>
+
+<h2 id="issues">Issues</h2>
+<p>The provisional library name is <code>(concurrency futures)</code> until an SRFI number is assigned. The sample implementation depends on SRFI 18 dynamic-environment inheritance; the portability experience below documents a host implementation discrepancy.</p>
+
+<h2 id="rationale">Rationale</h2>
+<p>Scheme provides procedures for creating and synchronizing threads through SRFI 18. Programs frequently require a simpler abstraction: initiate a computation, continue doing useful work, and retrieve the computation's results when they are needed. Although a thread can serve this purpose, programs that work directly with threads must arrange the storage and delivery of results, the propagation of failures, and the synchronization of callers. A common interface for futures makes these concerns reusable and allows programs to express concurrent computations without coupling themselves to a particular thread-management strategy.</p>
+<p>Existing futures libraries in Guile and Gauche demonstrate the utility of explicit result retrieval. This proposal takes its basic constructors and <code>touch</code> operation from that tradition, and adopts the capabilities of timed retrieval and readiness testing found in Gauche. The names <code>async</code>, <code>spawn</code>, and <code>await</code> provide equivalent or closely related operations for programs organized around asynchronous computations. A separate <code>await-all</code> procedure expresses a common fan-out and collection pattern.</p>
+<p>The distinction between eager and lazy scheduling is explicit. Eager scheduling makes it possible to overlap independent computations or I/O. Lazy scheduling avoids computation altogether when its results are never needed. Both preserve the creation-time parameterization, so switching policies does not change the initial configuration of a computation. A future can be shared by several consumers; retaining both values and failures makes retrieval repeatable and independent of which consumer observes the outcome first.</p>
+<p>R<sup>7</sup>RS promises address deferred evaluation. They do not define this interface for eager concurrent evaluation, readiness tests, timed waits, or groups of computations. SRFI 39 introduced parameter objects; the withdrawn SRFI 155 and its successor in SRFI 226 address creation-time parameterization of promises. SRFI 226 also specifies multiple-valued promise outcomes and exception handling. Unlike the promise interface, this proposal provides eager execution, readiness checks, and timed retrieval, and requires concurrent demands to share a single execution. SRFI 21 provides related real-time threading facilities, but real-time guarantees are not required here. This proposal complements these facilities rather than replacing them. It depends on the thread model and time objects of SRFI 18; the sample implementation also uses R<sup>7</sup>RS-small, and the tests use SRFI 64. No existing SRFI is superseded.</p>
+<p>Cancellation, scheduling priorities, worker-pool sizing, and thread interruption are intentionally excluded. Waiting for a result and stopping the computation are distinct operations. The minimal interface permits implementation with native threads, cooperative threads, or a scheduler providing the same observable behavior.</p>
+
+<h2 id="specification">Specification</h2>
+<h3 id="library">Library and notation</h3>
+<p>In an R<sup>7</sup>RS implementation, the library <code>(srfi N)</code>, where <var>N</var> is the number assigned to this proposal, exports exactly the following specified identifiers (implementations may offer additional identifiers in separate libraries):</p>
+<pre>future make-future future? touch
+future-ready? async spawn await await-all</pre>
+<p>The sample uses the provisional library name <code>(concurrency futures)</code>. Square brackets in procedure and syntax signatures indicate optional arguments; they are not literal Scheme syntax. A <var>thunk</var> is a procedure accepting zero arguments; <var>f</var> is a future; <var>policy</var> is one of the symbols <code>eager</code> or <code>lazy</code>.</p>
+<p>The phrase “it is an error” has its R<sup>7</sup>RS meaning. Where the text requires an error to be signaled, the implementation must raise an exception; its particular type and message are not specified by this SRFI.</p>
+
+<h3 id="execution">Execution and scheduling</h3>
+<p>A future is an object representing a single invocation of a thunk. Each successful construction creates a distinct future. A future is initially either dormant or eligible for execution. Its computation can begin at most once, regardless of how many threads request its result. Once the computation produces an outcome, that outcome is retained for the lifetime of the future.</p>
+<dl>
+  <dt><code>eager</code></dt>
+  <dd>The default policy. The computation becomes eligible to execute before the constructor returns, without a request for its result. It may finish before construction returns. The constructor does not wait for completion. Eligibility is not a guarantee of immediate execution.</dd>
+  <dt><code>lazy</code></dt>
+  <dd>The computation remains dormant until demanded by <code>touch</code>, <code>await</code>, or <code>await-all</code>. On the first such demand it becomes eligible to execute; later demands do not schedule another invocation. Creating a future or testing its readiness does not demand its result.</dd>
+</dl>
+<p>Scheduling and execution may be implemented using any mechanism that preserves the specified behavior. An implementation need not allocate a distinct operating-system thread for each future, and parallel execution on multiple processors is not required. No fairness, scheduling order, or bound on execution time is specified. A worker may itself create or wait for other futures. Implementations need not detect deadlock, including cycles of future dependencies.</p>
+
+<h3 id="environment">Dynamic environment</h3>
+<p>The computation begins in the lexical environment of its thunk and with the parameter bindings in effect when the future was created, as in SRFI 18 thread creation. This rule applies equally to eager and lazy futures. The dynamic bindings of a later caller of a retrieval procedure do not replace those bindings. Current input, output, and error ports, when dynamically bound, follow the same rule. Parameter conversion procedures are not invoked again merely because bindings are inherited. The objects bound to parameters and captured lexical variables are not copied.</p>
+<p>The computation has an independent initial continuation and exception-handling context; it does not inherit the creator's active exception handlers or dynamic-wind stack. Establishing or extending a dynamic binding within the future does not change the corresponding binding of the creator or consumer. An exception that escapes the computation is delivered through a retrieval operation as specified below. The behavior of explicitly transferring a continuation across a future's execution boundary is outside the scope of this SRFI.</p>
+<pre>(define p (make-parameter 'default))
+(define f
+  (parameterize ((p 'creation))
+    (future (p) 'lazy)))
+
+(parameterize ((p 'consumption))
+  (await f))                         ; =&gt; creation</pre>
+
+<h3 id="outcomes">Outcomes and synchronization</h3>
+<p>A computation completes successfully by returning zero or more values. It completes exceptionally if a raised object escapes the computation. Either kind of completion is a completed outcome. The publication of an outcome and the decision to begin a computation must be synchronized so that concurrent consumers cannot observe partially published outcomes or cause duplicate execution.</p>
+<p>Each successful retrieval returns the same number of values, in the same order, as the original computation, preserving the identity of the returned objects. A retrieval of an exceptional outcome raises the original object, using the exception-handling context of the retrieval call. This happens on every retrieval, not only the first. A readiness test does not raise the stored exception.</p>
+<p>Normal Scheme synchronization rules apply to side effects on shared mutable objects. Futures do not make arbitrary concurrent access safe. The result of a computation that is terminated externally, or escapes by invoking a continuation outside its execution context rather than returning or raising an exception, is outside the scope of this proposal. This SRFI does not define an operation that cancels a future.</p>
+
+<h3 id="interface">Interface</h3>
+<h4 id="future" class="entry"><code>(future expression [policy])</code> &mdash; syntax</h4>
+<p>Returns a future whose computation evaluates <var>expression</var>. The expression is not evaluated by the constructor itself. The optional policy expression is evaluated once in the caller's lexical and dynamic environment. The form is equivalent to the following hygienic expansion:</p>
+<pre>(make-future (lambda () expression) policy)</pre>
+<p>When the policy is omitted, the call to <code>make-future</code> omits its policy argument. Thus <code>eager</code> is the default.</p>
+
+<h4 id="make-future" class="entry"><code>(make-future thunk [policy])</code> &mdash; procedure</h4>
+<p>Creates and returns a future for an invocation of <var>thunk</var> with no arguments, using <var>policy</var> as described above. The default policy is <code>'eager</code>. A supplied policy other than the symbols <code>eager</code> and <code>lazy</code> must cause an error to be signaled without scheduling the computation. It is an error if the thunk is not a zero-argument procedure.</p>
+
+<h4 id="spawn" class="entry"><code>(spawn thunk [policy])</code> &mdash; procedure</h4>
+<p>Has the same behavior as <code>make-future</code>, including its optional policy argument.</p>
+
+<h4 id="async" class="entry"><code>(async body ...)</code> &mdash; syntax</h4>
+<p>Returns an eager future for a Scheme body, consisting of one or more expressions and any preceding internal definitions permitted by the language. Its hygienic expansion is equivalent to:</p>
+<pre>(make-future (lambda () body ...))</pre>
+<p>The body's final expression determines the values returned by the computation. There is no separate scheduling argument; use <code>future</code> with a <code>begin</code> expression or <code>make-future</code> for lazy scheduling.</p>
+
+<h4 id="predicate" class="entry"><code>(future? obj)</code> &mdash; procedure</h4>
+<p>Returns <code>#t</code> if <var>obj</var> is a future and <code>#f</code> otherwise.</p>
+
+<h4 id="ready" class="entry"><code>(future-ready? f)</code> &mdash; procedure</h4>
+<p>Returns <code>#t</code> if <var>f</var> has completed successfully or exceptionally, and <code>#f</code> otherwise. It does not wait for completion, demand a dormant future, retrieve its values, or raise its stored exception. Once this predicate has returned <code>#t</code> for a future, it returns <code>#t</code> for all later calls on that future.</p>
+
+<h4 id="touch" class="entry"><code>(touch f [timeout [timeout-value]])</code> &mdash; procedure</h4>
+<p>Demands <var>f</var>, making its computation eligible for execution if it is dormant. If the outcome is available, the procedure returns its values or raises its stored exception. Otherwise, it waits for the outcome or for the timeout to expire. The following timeout arguments are accepted:</p>
+<table>
+<thead><tr><th>Argument</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>#f</code> (default)</td><td>No deadline; wait until completion.</td></tr>
+<tr><td>A finite nonnegative real number</td><td>A relative interval in seconds, including zero. The interval applies to waiting for the outcome after activation.</td></tr>
+<tr><td>An SRFI 18 time object</td><td>An absolute deadline, in the time system provided by the implementation.</td></tr>
+</tbody>
+</table>
+<p>If an outcome is already available when checked, it takes precedence over an expired deadline. A zero timeout or a deadline already in the past does not wait for the computation to complete, but still demands a dormant future. If no outcome is available when the wait times out, the procedure returns exactly one value: <var>timeout-value</var>, which defaults to <code>#f</code>. At a race between completion and expiration, either outcome is permitted if consistent with the order in which the implementation observes those events.</p>
+<p>Timeout values are ordinary evaluated procedure arguments; a procedure supplied as the fallback is returned, not called. Timeout does not modify a completed outcome or cancel a pending computation. Subsequent calls can retrieve the eventual outcome. Timing resolution, scheduling delays, and the time required to activate a computation are implementation-dependent.</p>
+<p>Invalid timeout arguments must cause an error to be signaled before demand. It is an error to supply an object other than a future in place of <var>f</var>. The same type requirement applies to <code>future-ready?</code> and <code>await</code>.</p>
+
+<h4 id="await" class="entry"><code>(await f [timeout [timeout-value]])</code> &mdash; procedure</h4>
+<p>Has the same behavior as <code>touch</code>, including its optional timeout and timeout-value arguments. Both identifiers denote procedures and can be passed to higher-order procedures.</p>
+
+<h4 id="await-all" class="entry"><code>(await-all futures)</code> &mdash; procedure</h4>
+<p><var>Futures</var> must be a proper list containing only future objects. An invalid list or element must cause an error to be signaled before any dormant future in the list is demanded. The procedure demands all futures in the list before waiting for any result. It then retrieves their outcomes in list order, without a timeout, and returns a list of the values, one value for each input future. The order in which their computations actually execute is unspecified.</p>
+<p>Each computation must return exactly one value for this operation. If an outcome is exceptional, the original object is raised when that future is reached in list order. If a successful outcome returns zero or more than one value, an error must be signaled when that future is reached. Other computations already demanded continue independently; they are not cancelled by such a failure. Duplicate future objects are permitted and contribute the same retained outcome at each occurrence. An empty list returns an empty list.</p>
+
+<h3 id="examples">Examples</h3>
+<p>The examples use the provisional library name.</p>
+<pre>(import (scheme base) (concurrency futures))
+
+(define a (future (* 6 7)))
+(define b (make-future (lambda () (+ 10 20))))
+(await-all (list a b a))            ; =&gt; (42 30 42)
+
+(define lazy-job (future (* 6 7) 'lazy))
+(future-ready? lazy-job)            ; =&gt; #f
+(touch lazy-job)                    ; =&gt; 42
+(future-ready? lazy-job)            ; =&gt; #t
+
+(define multiple (async (values 'a 'b)))
+(call-with-values (lambda () (await multiple)) list)
+                                    ; =&gt; (a b)
+
+(define failure (future (raise 'broken)))
+(guard (e (else e)) (await failure)) ; =&gt; broken
+(guard (e (else e)) (touch failure)) ; =&gt; broken</pre>
+<p>Timed waits are particularly useful when a program must continue doing other work. The following procedure uses a freshly allocated object to distinguish a timeout from any value the computation might legitimately return:</p>
+<pre>(define (try-result f seconds)
+  (let ((pending (list 'pending)))
+    (call-with-values
+      (lambda () (await f seconds pending))
+      (lambda results
+        (if (and (pair? results)
+                 (null? (cdr results))
+                 (eq? (car results) pending))
+            (values #f '())
+            (values #t results))))))</pre>
+<p>A batch of lazy futures can be assembled without starting any of their computations, then activated together:</p>
+<pre>(define (concurrent-map proc xs)
+  (await-all
+    (map (lambda (x)
+           (future (proc x) 'lazy))
+         xs)))
+
+(concurrent-map (lambda (x) (* x x)) '(1 2 3 4))
+                                    ; =&gt; (1 4 9 16)</pre>
+
+<h2 id="implementation">Implementation</h2>
+<p>The sample implementation is written in R<sup>7</sup>RS-small using SRFI 18. It constructs an unstarted worker thread when a future is created, and uses a mutex to serialize activation. The worker catches escaping exceptions and returns a procedure representing either the result values or the raised object. As a consequence, a nonblocking join or timed join can distinguish a pending computation from every possible successful or exceptional result. This also allows an implementation of SRFI 18 that only stores one result value per thread to support future computations returning multiple values.</p>
+<p>The implementation and tests linked below are pinned to the Ocotillo 0.5.12 source revision, not to a moving branch. Copy the library to <code>concurrency/futures.sld</code> in an R<sup>7</sup>RS library search path, or adapt its library declaration to the host implementation. The test suite uses SRFI 64. The accompanying sample and tests are extracted from that release, with only SPDX copyright and license headers added, and are distributed under the <a href="https://github.com/vidjuheffex/ocotillo/blob/418c95c537dda1435611a0317767845a7b1701d2/LICENSE">MIT license</a>. The standalone <a href="https://github.com/vidjuheffex/ocotillo/blob/072e2ee2f609c211f27607c7e76279f7d30c2808/tests/portability/submission/run-tests.scm">test runner</a> wraps the 99 assertions with a portable SRFI 64 runner and process exit status. The test suite includes implementation-specific checks that the SRFI 18 sample executes on worker threads; the specification does not require all implementations to use that mechanism.</p>
+<ul>
+<li><a href="https://github.com/vidjuheffex/ocotillo/blob/418c95c537dda1435611a0317767845a7b1701d2/ocotillo/concurrency/concurrency_futures.sld">Sample implementation: futures.sld</a></li>
+<li><a href="https://github.com/vidjuheffex/ocotillo/blob/418c95c537dda1435611a0317767845a7b1701d2/tests/test_futures.scm">Automated tests: test-futures.scm</a></li>
+<li><a href="https://github.com/vidjuheffex/ocotillo/tree/418c95c537dda1435611a0317767845a7b1701d2">Pinned Ocotillo 0.5.12 source</a></li>
+<li><a href="https://github.com/vidjuheffex/ocotillo/actions/runs/48865794669">Ocotillo CI for the final nine-identifier interface</a></li>
+<li><a href="https://github.com/vidjuheffex/ocotillo/actions/runs/48872394349">Passing Ocotillo CI for the SRFI 18 exception-handler fix</a></li>
+</ul>
+<h3>Portability experience</h3>
+<p>The v0.5.12 sample and standalone test runner passed all 99 assertions on Gauche 0.9.15-p2. Ocotillo CI also passed the 99-assertion suite. The identical standalone runner passed 95 assertions on Chibi-Scheme 0.12; the four remaining failures involved creation-time parameterization. The archived test run verifies the executable source files against their SHA-256 checksums before execution; SPDX comment headers were added afterward. A separate test program using only SRFI 18 and R<sup>7</sup>RS reproduced the parameter and output-port inheritance discrepancy on Chibi 0.12 and development revision <code>f4e6258</code>, while Gauche passed all five probes. The sample therefore relies on a host providing the relevant SRFI 18 dynamic-environment semantics. No Chibi-specific workaround is part of this proposal.</p>
+<ul>
+<li><a href="https://github.com/vidjuheffex/ocotillo/actions/runs/48874498894">Standalone sample and test runner validation</a></li>
+<li><a href="https://github.com/vidjuheffex/ocotillo/actions/runs/48868135428">Independent SRFI 18 inheritance probes</a></li>
+</ul>
+
+<h2 id="acknowledgements">Acknowledgements</h2>
+<p>The interface draws on the futures facilities in GNU Guile and Gauche, and on Marc Feeley's SRFI 18. It was developed as part of Ocotillo. The original implementation and testing experience informed the scheduling, result delivery, timeout, and parameterization rules of this proposal.</p>
+
+<h2 id="references">References</h2>
+<ul>
+<li><a href="https://small.r7rs.org/">Revised<sup>7</sup> Report on the Algorithmic Language Scheme (small language)</a>.</li>
+<li>Marc Feeley. <a href="https://srfi.schemers.org/srfi-18/">SRFI 18: Multithreading support</a>.</li>
+<li>Marc Feeley. <a href="https://srfi.schemers.org/srfi-21/">SRFI 21: Real-time multithreading support</a>.</li>
+<li>Marc Feeley. <a href="https://srfi.schemers.org/srfi-39/">SRFI 39: Parameter objects</a>.</li>
+<li>Marc Nieper-Wißkirchen. <a href="https://srfi.schemers.org/srfi-155/">SRFI 155: Promises (withdrawn)</a>.</li>
+<li>Per Bothner. <a href="https://srfi.schemers.org/srfi-64/">SRFI 64: A Scheme API for test suites</a>.</li>
+<li>Marc Nieper-Wißkirchen. <a href="https://srfi.schemers.org/srfi-226/">SRFI 226: Control Features</a>.</li>
+<li><a href="https://www.gnu.org/software/guile/manual/html_node/Futures.html">GNU Guile Reference Manual: Futures</a>.</li>
+<li><a href="https://www.practical-scheme.net/gauche/man/gauche-refe/Futures.html">Gauche User's Reference: control.future</a>.</li>
+</ul>
+
+<h2 id="copyright">Copyright</h2>
+<p>Copyright (C) Julián Herrera (2026).</p>
+<p>Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:</p>
+<p>The above copyright notice and this permission notice (including the next paragraph) shall be included in all copies or substantial portions of the Software.</p>
+<p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p>
+</body>
+</html>
