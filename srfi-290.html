@@ -32,7 +32,13 @@ SPDX-License-Identifier: MIT -->
 <p>by Julián Herrera</p>
 
 <h2 id="status">Status</h2>
-<p>For editor's use only. Please do not edit this section.</p>
+
+  <p>This SRFI is currently in <em>draft</em> status.  Here is <a href="https://srfi.schemers.org/srfi-process.html">an explanation</a> of each status that a SRFI can hold.  To provide input on this SRFI, please send email to <code><a href="mailto:srfi+minus+290+at+srfi+dotschemers+dot+org">srfi-290@<span class="antispam">nospam</span>srfi.schemers.org</a></code>.  To subscribe to the list, follow <a href="https://srfi.schemers.org/srfi-list-subscribe.html">these instructions</a>.  You can access previous messages via the mailing list <a href="https://srfi-email.schemers.org/srfi-290/">archive</a>.</p>
+  <ul>
+    <li>Received: 2026-12-11</li>
+    <li>60-day deadline: 2027-02-11</li>
+    <li>Draft #1 published: 2026-12-13</li>
+  </ul>
 
 <h2 id="abstract">Abstract</h2>
 <p>This SRFI specifies a portable interface for evaluating Scheme computations concurrently and retrieving their results later. A future represents a computation that is eligible to execute immediately or whose execution is deferred until its result is requested. Futures retain successful results, including multiple values, or exceptions that escape their computations. The interface provides syntactic and procedural constructors, blocking and timed retrieval, a non-blocking readiness predicate, and ordered collection of several futures. Both scheduling policies preserve the parameter bindings in effect at creation. The interface does not prescribe a scheduler or require parallel hardware. A sample implementation uses R<sup>7</sup>RS-small and SRFI 18.</p>
