@@ -37,21 +37,39 @@ SPDX-License-Identifier: MIT -->
 <h2 id="abstract">Abstract</h2>
 <p>This SRFI specifies a portable interface for evaluating Scheme computations concurrently and retrieving their results later. A future represents a computation that is eligible to execute immediately or whose execution is deferred until its result is requested. Futures retain successful results, including multiple values, or exceptions that escape their computations. The interface provides syntactic and procedural constructors, blocking and timed retrieval, a nonblocking readiness predicate, and ordered collection of several futures. Both scheduling policies preserve the parameter bindings in effect at creation. The interface does not prescribe a scheduler or require parallel hardware. A sample implementation uses R<sup>7</sup>RS-small and SRFI 18.</p>
 
-<h2 id="contents">Table of Contents</h2>
+<h2 id="toc">Table of contents</h2>
 <ul>
-  <li><a href="#issues">Issues</a></li>
   <li><a href="#rationale">Rationale</a></li>
-  <li><a href="#specification">Specification</a>
+  <li>
+    <a href="#specification">Specification</a>
     <ul>
       <li><a href="#library">Library and notation</a></li>
       <li><a href="#execution">Execution and scheduling</a></li>
       <li><a href="#environment">Dynamic environment</a></li>
       <li><a href="#outcomes">Outcomes and synchronization</a></li>
-      <li><a href="#interface">Interface</a></li>
+      <li>
+        <a href="#interface">Interface</a>
+        <ul>
+          <li><a href="#future">(future expression [policy]) — syntax</a></li>
+          <li><a href="#make-future">(make-future thunk [policy]) — procedure</a></li>
+          <li><a href="#spawn">(spawn thunk [policy]) — procedure</a></li>
+          <li><a href="#async">(async body ...) — syntax</a></li>
+          <li><a href="#predicate">(future? obj) — procedure</a></li>
+          <li><a href="#ready">(future-ready? f) — procedure</a></li>
+          <li><a href="#touch">(touch f [timeout [timeout-value]]) — procedure</a></li>
+          <li><a href="#await">(await f [timeout [timeout-value]]) — procedure</a></li>
+          <li><a href="#await-all">(await-all futures) — procedure</a></li>
+        </ul>
+      </li>
       <li><a href="#examples">Examples</a></li>
     </ul>
   </li>
-  <li><a href="#implementation">Implementation</a></li>
+  <li>
+    <a href="#implementation">Implementation</a>
+    <ul>
+      <li><a href="#portability-experience">Portability experience</a></li>
+    </ul>
+  </li>
   <li><a href="#acknowledgements">Acknowledgements</a></li>
   <li><a href="#references">References</a></li>
   <li><a href="#copyright">Copyright</a></li>
@@ -198,7 +216,7 @@ future-ready? async spawn await await-all</pre>
 <li><a href="https://github.com/vidjuheffex/ocotillo/actions/runs/48865794669">Ocotillo CI for the final nine-identifier interface</a></li>
 <li><a href="https://github.com/vidjuheffex/ocotillo/actions/runs/48872394349">Passing Ocotillo CI for the SRFI 18 exception-handler fix</a></li>
 </ul>
-<h3>Portability experience</h3>
+<h3 id="portability-experience">Portability experience</h3>
 <p>The v0.5.12 sample and standalone test runner passed all 99 assertions on Gauche 0.9.15-p2. Ocotillo CI also passed the 99-assertion suite. The identical standalone runner passed 95 assertions on Chibi-Scheme 0.12; the four remaining failures involved creation-time parameterization. The archived test run verifies the executable source files against their SHA-256 checksums before execution; SPDX comment headers were added afterward. A separate test program using only SRFI 18 and R<sup>7</sup>RS reproduced the parameter and output-port inheritance discrepancy on Chibi 0.12 and development revision <code>f4e6258</code>, while Gauche passed all five probes. The sample therefore relies on a host providing the relevant SRFI 18 dynamic-environment semantics. No Chibi-specific workaround is part of this proposal.</p>
 <ul>
 <li><a href="https://github.com/vidjuheffex/ocotillo/actions/runs/48874498894">Standalone sample and test runner validation</a></li>
