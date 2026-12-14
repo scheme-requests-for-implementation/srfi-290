@@ -5,7 +5,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SRFI ###: Futures</title>
+  <title>SRFI 290: Futures</title>
   <style>
     body { max-width: 52em; margin: 2em auto; padding: 0 1.2em; font-family: Georgia, serif; line-height: 1.55; color: #222; background: #fff; }
     h1, h2, h3, h4 { line-height: 1.25; }
@@ -24,7 +24,7 @@
   </style>
 </head>
 <body>
-<h1>###: Futures</h1>
+<h1>290: Futures</h1>
 <p>by Julián Herrera</p>
 
 <h2 id="status">Status</h2>
@@ -54,7 +54,9 @@
 </ul>
 
 <h2 id="issues">Issues</h2>
-<p>The provisional library name is <code>(concurrency futures)</code> until an SRFI number is assigned. The sample implementation depends on SRFI 18 dynamic-environment inheritance; the portability experience below documents a host implementation discrepancy.</p>
+
+<ul>
+  <li>The sample implementation depends on SRFI 18 dynamic-environment inheritance; the portability experience below documents a host implementation discrepancy.</li></ul>
 
 <h2 id="rationale">Rationale</h2>
 <p>Scheme provides procedures for creating and synchronizing threads through SRFI 18. Programs frequently require a simpler abstraction: initiate a computation, continue doing useful work, and retrieve the computation's results when they are needed. Although a thread can serve this purpose, programs that work directly with threads must arrange the storage and delivery of results, the propagation of failures, and the synchronization of callers. A common interface for futures makes these concerns reusable and allows programs to express concurrent computations without coupling themselves to a particular thread-management strategy.</p>
@@ -68,7 +70,7 @@
 <p>In an R<sup>7</sup>RS implementation, the library <code>(srfi N)</code>, where <var>N</var> is the number assigned to this proposal, exports exactly the following specified identifiers (implementations may offer additional identifiers in separate libraries):</p>
 <pre>future make-future future? touch
 future-ready? async spawn await await-all</pre>
-<p>The sample uses the provisional library name <code>(concurrency futures)</code>. Square brackets in procedure and syntax signatures indicate optional arguments; they are not literal Scheme syntax. A <var>thunk</var> is a procedure accepting zero arguments; <var>f</var> is a future; <var>policy</var> is one of the symbols <code>eager</code> or <code>lazy</code>.</p>
+<p>The sample uses the provisional library name <code>(srfi 290)</code>. Square brackets in procedure and syntax signatures indicate optional arguments; they are not literal Scheme syntax. A <var>thunk</var> is a procedure accepting zero arguments; <var>f</var> is a future; <var>policy</var> is one of the symbols <code>eager</code> or <code>lazy</code>.</p>
 <p>The phrase “it is an error” has its R<sup>7</sup>RS meaning. Where the text requires an error to be signaled, the implementation must raise an exception; its particular type and message are not specified by this SRFI.</p>
 
 <h3 id="execution">Execution and scheduling</h3>
@@ -143,7 +145,7 @@ future-ready? async spawn await await-all</pre>
 
 <h3 id="examples">Examples</h3>
 <p>The examples use the provisional library name.</p>
-<pre>(import (scheme base) (concurrency futures))
+<pre>(import (scheme base) (srfi 290))
 
 (define a (future (* 6 7)))
 (define b (make-future (lambda () (+ 10 20))))

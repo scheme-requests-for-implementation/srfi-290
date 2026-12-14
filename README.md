@@ -12,7 +12,7 @@ Read `srfi.html` first. This proposal has no assigned SRFI number yet.
 - `run-tests.scm`: the assertions with an SRFI 64 outer group and exit status.
 - `LICENSE` and `LICENSES/MIT.txt`: MIT license.
 
-The provisional library name is `(concurrency futures)`. After assignment, it can be changed to `(srfi N)`. The sample requires R7RS-small and SRFI 18; tests also require SRFI 64. No Python runtime is needed.
+The sample requires R7RS-small and SRFI 18; tests also require SRFI 64. No Python runtime is needed.
 
 From the extracted directory:
 

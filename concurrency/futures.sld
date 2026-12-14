@@ -19,7 +19,7 @@
 ;;> not from the thread that later awaits the result.
 ;;>
 ;;> \codeblock{
-;;> (import (scheme base) (concurrency futures))
+;;> (import (scheme base) (srfi 290))
 ;;> (define eager-job (future (* 6 7)))
 ;;> (await eager-job) ; => 42
 ;;> (define lazy-job (future (* 6 7) 'lazy))
@@ -27,7 +27,7 @@
 ;;> (touch lazy-job) ; => 42
 ;;> (future-ready? lazy-job) ; => #t
 ;;> }
-(define-library (concurrency futures)
+(define-library (srfi 290)
   (export future make-future future? touch async spawn await await-all future-ready?)
   (import (scheme base)
           (only (scheme inexact) finite?)
