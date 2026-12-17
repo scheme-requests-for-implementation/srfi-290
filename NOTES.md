@@ -1,39 +1,41 @@
 <!-- SPDX-FileCopyrightText: 2026 Julián Herrera
      SPDX-License-Identifier: MIT -->
-# Futures — SRFI proposal
+# SRFI 290 — Futures
 
-Read `srfi.html` first. This proposal has no assigned SRFI number yet.
+The [working draft](srfi-290.html) incorporates the
+[constructor and timeout discussion](https://srfi-email.schemers.org/srfi-290/msg/45823341/)
+and the [completion notification proposal](https://srfi-email.schemers.org/srfi-290/msg/45868864/).
 
-## Files
+## Running the tests
 
-- `srfi.html`: normative proposal.
-- `concurrency/futures.sld`: standalone sample implementation from Ocotillo v0.5.12.
-- `test-futures.scm`: the 99 assertions from the same release.
-- `run-tests.scm`: the assertions with an SRFI 64 outer group and exit status.
-- `LICENSE` and `LICENSES/MIT.txt`: MIT license.
+The [sample](srfi/290.sld) requires R7RS-small and SRFI 18.
+The [runner](run-tests.scm) includes [the test groups](test-futures.scm)
+and requires SRFI 64.
 
-The sample requires R7RS-small and SRFI 18; tests also require SRFI 64. No Python runtime is needed.
-
-From the extracted directory:
-
-```sh
-gosh -r7 -I . run-tests.scm
-```
-
-For Chibi-Scheme built with threads:
+Run either command from the repository root with a threaded Scheme implementation.
 
 ```sh
 chibi-scheme -I . run-tests.scm
+gosh -r7 -I . run-tests.scm
 ```
+
+The runner expects 117 passing assertions. The worker identity checks
+are specific to the sample's use of SRFI 18 threads.
 
 ## Provenance and validation
 
-The sample and assertions are extracted from [Ocotillo v0.5.12](https://github.com/vidjuheffex/ocotillo/tree/418c95c537dda1435611a0317767845a7b1701d2). SPDX copyright and license comments have been added to the submitted copies, without changing executable code. Original Git blob identities before adding comments:
+The implementation and tests adapt
+[Ocotillo 0.14.8](https://github.com/vidjuheffex/ocotillo/tree/c568d9a8b4f385effa1741932938aba858137dd8).
+The sample replaces Ocotillo's runtime hooks with a mutex, a condition
+variable, and a list of pending registrations. No Python runtime is required.
 
-- `concurrency/futures.sld`: `8081bfe8eb6a6becfbb5fdb992bc00780c0ccc4c`
-- `test-futures.scm`: `9c0368f2c366ed3d221f68e06740c2187357cdc5`
-- `run-tests.scm`: `d56905d401a10d5555aa64318e8aea415aaca43e` (generated standalone runner)
+The suite passed with the sample on
+[Chibi-Scheme 27edc3c](https://github.com/ashinn/chibi-scheme/commit/27edc3c8b45aa6b575bee7e83cf984a5e08b79f8)
+and Ocotillo 0.14.8. It also passed with Ocotillo's built-in library.
+For the standalone Ocotillo run, the library declaration and test imports
+used `(sample futures)` to avoid selecting the built-in `(srfi 290)`.
 
-The [standalone verification run](https://github.com/vidjuheffex/ocotillo/actions/runs/48874498894) checked SHA-256 checksums of the files before the SPDX comments were added, then ran the same 99 assertions on Gauche (99 passed, zero failed) and Chibi 0.12 (95 passed, four failed). The four failures are creation-time parameter binding inheritance failures; an [independent SRFI 18 probe](https://github.com/vidjuheffex/ocotillo/actions/runs/48868135428) reproduces them without this library. Ocotillo's [exception-handler isolation CI](https://github.com/vidjuheffex/ocotillo/actions/runs/48872394349) passed and the fix is included in v0.5.12.
-
-The sample uses SRFI 18 worker threads; worker identity checks test that strategy, not a requirement that other implementations use one thread per future.
+The [first draft's validation run](https://github.com/vidjuheffex/ocotillo/actions/runs/48874498894)
+recorded four parameter inheritance failures on Chibi-Scheme 0.12.
+[Independent SRFI 18 probes](https://github.com/vidjuheffex/ocotillo/actions/runs/48868135428)
+reproduced the issue. The Chibi revision used above includes the fix.
